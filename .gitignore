@@ -1,0 +1,55 @@
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*.log
+*.pid
+.DS_Store
+.pytest_cache/
+.vscode/
+hf-space/
+
+# Local credentials and deployment secrets
+.env
+.env.*
+!.env.example
+.streamlit/secrets.toml
+.streamlit/credentials.toml
+
+# Local databases, uploads, results, datasets, and temporary downloads
+instance/
+*.db
+*.db-*
+*.sqlite*
+static/uploads/
+static/results/
+data/
+raw_data/
+Quality Dataset/
+temp/
+tmp/
+
+# Private reference material and presentation notes are local-only
+**/reference/
+**/references/
+**/reference_files/
+**/reference_materials/
+**/reference_images/
+**/reference-images/
+
+# Model weights are downloaded from their upstream repositories at runtime
+models/*.pth
+models/produce_config.json
+models/.cache/
+
+# Keep only the root README.md in GitHub; other Markdown files remain local
+**/*.md
+!/README.md
+
+# Keep the compact evaluation data shown in the performance tab
+artifacts/*
+!artifacts/freshness/
+artifacts/freshness/*
+!artifacts/freshness/baseline_validation.json
+!artifacts/freshness/history.json
+
