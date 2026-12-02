@@ -1,144 +1,196 @@
-# IntelliFresh AI
+# 🍏 IntelliFresh AI
 
-Streamlit application for visual produce inspection, produce recognition, object detection, and storage decision support. The app combines pretrained computer-vision models with user-entered temperature and humidity. Optional Google Gemini features provide image-based guidance when configured.
+**Visual Produce Inspection, Recognition, and Storage Decision Support**
 
-> **Scope:** This application does not test food safety, pathogens, or toxins. Its shelf-life result in Dual Vision mode is a rule-based estimate, not a measured value or a trained regression prediction.
+[![Python 3.12](https://img.shields.io/badge/Python-3.12-3776AB?logo=python&logoColor=white)](https://www.python.org/)
+[![Streamlit](https://img.shields.io/badge/Streamlit-App-FF4B4B?logo=streamlit&logoColor=white)](https://streamlit.io/)
+[![PyTorch](https://img.shields.io/badge/PyTorch-Computer%20Vision-EE4C2C?logo=pytorch&logoColor=white)](https://pytorch.org/)
 
-## What runs in the app
+IntelliFresh AI is a Streamlit web application for visual produce inspection, produce classification, object detection, and storage decision support. It combines pretrained computer-vision models with user-entered storage conditions (temperature and humidity), Grad-CAM visual explanations, PDF report generation, and optional Google Gemini Vision guidance.
 
-| Capability | Model or method | How it is used |
+> **Scope & Limitations:** This application does **not** test for food safety, pathogens, or toxins. In Dual Vision mode, the shelf-life output is a **rule-based estimate** derived from user-entered conditions and model scores—not a measured value or a trained regression prediction.
+
+---
+
+## Table of Contents
+
+- [Key Capabilities](#key-capabilities)
+- [Architecture & Inspection Flow](#architecture--inspection-flow)
+- [Shelf-Life Estimation Rule](#shelf-life-estimation-rule)
+- [Project Structure](#project-structure)
+- [Run Locally](#run-locally)
+- [Deploy to Streamlit Community Cloud](#deploy-to-streamlit-community-cloud)
+- [Testing](#testing)
+- [Saved Evaluation Artifacts](#saved-evaluation-artifacts)
+- [Repository Hygiene](#repository-hygiene)
+
+---
+
+## Key Capabilities
+
+| Capability | Model / Method | Description |
 |---|---|---|
-| Freshness classification | **MobileNetV2** | Classifies an image as Fresh or Stale. |
-| Produce identification | **EfficientNet-B0** | Selects one label from the model's 76 configured produce classes. |
-| Object detection | **Faster R-CNN with MobileNetV3 Large FPN** | Uses TorchVision COCO weights; the interface displays Apple, Banana, and Orange detections above the chosen confidence threshold. |
-| Shelf-life estimate | **Application rule** | In Dual Vision mode, adjusts a produce baseline using MobileNetV2's Fresh probability and the entered temperature and humidity. This is not a trained regression model. |
-| Optional visual guidance | **Google Gemini Vision API** | Can provide image-based produce identification, a second opinion on borderline freshness results, storage guidance, batch summaries, and inspection Q&A. An API key is optional. |
-| Research model | **Multimodal ResNet50 source code** | The architecture and trainer are included, but this repository does not include a trained checkpoint. It is not an active prediction model in the deployed app. |
+| **Freshness Classification** | **MobileNetV2** | Classifies a produce image as **Fresh** or **Stale**. |
+| **Produce Identification** | **EfficientNet-B0** | Predicts a produce label across 76 configured produce classes. |
+| **Object Detection** | **Faster R-CNN (MobileNetV3 Large FPN)** | Uses TorchVision COCO weights to detect **Apple**, **Banana**, and **Orange** above a configurable confidence threshold. |
+| **Visual Explainability** | **Grad-CAM** | Highlights image regions that most influenced the MobileNetV2 freshness prediction. |
+| **Shelf-Life Estimation** | **Rule-Based Engine** | In Dual Vision mode, adjusts a produce baseline using MobileNetV2's Fresh probability and user-entered temperature and humidity. |
+| **AI Guidance (Optional)** | **Google Gemini Vision API** | Provides image-based produce identification, second opinions on borderline freshness results, storage guidance, batch summaries, and inspection Q&A. |
+| **Report Export** | **PDF Generator** | Exports structured inspection results as downloadable PDF reports. |
+| **Research Code** | **Multimodal ResNet50** | Architecture and training scripts are included for research; no trained checkpoint is bundled or active in the deployed app. |
 
-### Shelf-life rule
+---
 
-The app starts from a configured produce baseline (7 days when no baseline matches), then applies freshness, temperature, and humidity factors:
+## Architecture & Inspection Flow
+
+```text
+Image + User-Entered Storage Conditions (Temperature °C, Humidity %)
+                                │
+                 ┌──────────────┴──────────────┐
+                 ▼                             ▼
+           MobileNetV2                  EfficientNet-B0
+         (Fresh / Stale)                (Produce Label)
+                 └──────────────┬──────────────┘
+                                ▼
+       Optional Google Gemini Second Opinion & Storage Guidance
+                                │
+                                ▼
+     Rule-Based Shelf-Life Estimate → Grad-CAM → Dashboard / PDF Export
+```
+
+- Images are resized and normalized for each model.
+- Classifier outputs represent the highest-scoring class, not benchmark accuracy or calibrated real-world probabilities.
+- Grad-CAM highlights influential regions for model interpretability but does not guarantee defect localization.
+- When Gemini is enabled, the uploaded image and prompt context are sent to Google's API.
+
+---
+
+## Shelf-Life Estimation Rule
+
+In Dual Vision mode, the app starts from a configured produce baseline (defaulting to **7 days** when no specific baseline matches) and applies freshness, temperature, and humidity factors:
 
 ```text
 freshness_factor   = clamp(fresh_probability / 100, 0.03, 1) ^ 1.35
 temperature_factor = exp(-0.055 × (temperature_C - 20))
 humidity_factor    = exp(-0.012 × abs(humidity_percent - 65))
 estimate_days      = clamp(baseline_days × freshness_factor
-                            × temperature_factor × humidity_factor,
-                            0.1, 60)
+                           × temperature_factor × humidity_factor, 0.1, 60)
 ```
 
-The values are user-entered conditions and fixed application coefficients. They are not sensor readings or coefficients learned from observed shelf-life experiments.
+These values use user-entered conditions and fixed application coefficients rather than sensor readings or coefficients learned from shelf-life experiments.
 
-## Inspection flow
+---
 
-```text
-Image + entered storage conditions
-              │
-       ┌──────┴─────────┐
-       ▼                ▼
-MobileNetV2         EfficientNet-B0
-Fresh / Stale       Produce label
-       └──────┬─────────┘
-              ▼
-Optional Gemini second opinion and visual storage guidance
-              │
-              ▼
-Shelf-life rule → Grad-CAM visualization → result / export
-```
-
-Images are resized and normalized for the selected model. A classifier returns the highest-scoring class; that class score is not benchmark accuracy or a calibrated real-world probability. Grad-CAM visualizes influential image regions but does not establish that a highlighted region is a defect. Gemini is an optional external API integration: when enabled, the relevant image and prompt context are sent to Google's service.
-
-## Repository structure
+## Project Structure
 
 ```text
 intellifresh-ai/
 ├── .streamlit/
-│   └── config.toml                 # Streamlit appearance and upload-size limit
+│   └── config.toml                  # Streamlit theme and upload-size configuration
 ├── artifacts/
 │   └── freshness/
 │       ├── baseline_validation.json # Saved Fresh/Stale evaluation report
 │       └── history.json             # Saved epoch-level training history
 ├── services/
 │   ├── __init__.py
-│   ├── evaluator.py                 # Reads saved metrics and computes evaluation metrics
-│   ├── gemini_service.py            # Optional Gemini image/guidance features
+│   ├── evaluator.py                 # Evaluation metrics and saved artifact loader
+│   ├── gemini_service.py            # Optional Google Gemini Vision integration
 │   ├── gradcam.py                   # MobileNetV2 Grad-CAM visualization
-│   ├── pdf_generator.py             # Inspection PDF reports
-│   └── predictor.py                 # MobileNetV2 and EfficientNet-B0 loading/inference
+│   ├── pdf_generator.py             # Inspection PDF report generator
+│   └── predictor.py                 # MobileNetV2 and EfficientNet-B0 inference
 ├── tests/
 │   ├── test_application_suite.py
 │   ├── test_end_to_end_pipeline.py
 │   ├── test_robustness.py
 │   └── test_training_pipeline.py
 ├── dataset.py                       # Paired image/environment research dataset
-├── download_dataset.py              # Download Freshness44 for training
+├── download_dataset.py              # Freshness44 dataset downloader
 ├── download_model.py                # Optional local model-weight downloader
 ├── gradcam.py                       # Research ResNet50 Grad-CAM
 ├── multimodal_model.py              # Research ResNet50 model definitions
 ├── prepare_dataset.py               # Dataset audit utilities
 ├── prepare_freshness.py             # Freshness image audit and split generation
 ├── quality_engine.py                # Optional research-checkpoint inference
-├── recommendation.py                # Local/Gemini storage recommendation path
+├── recommendation.py                # Local and Gemini storage recommendation logic
 ├── requirements.txt                 # Runtime and training dependencies
-├── streamlit_app.py                 # Main application and UI orchestration
+├── streamlit_app.py                 # Main Streamlit application entry point
 ├── train.py                         # Research multimodal/image-only training
 ├── train_freshness.py               # Fresh/Stale MobileNetV2 fine-tuning
-├── .env.example                     # Safe placeholder environment configuration
-├── .gitignore                       # Excludes local/private and generated files
-├── pytest.ini                       # Test discovery settings
-└── README.md                        # Project, setup, and deployment guide
+├── .env.example                     # Safe placeholder environment variables
+├── .gitignore                       # Excludes secrets, datasets, and checkpoints
+├── pytest.ini                       # Test discovery configuration
+└── README.md                        # Project documentation
 ```
 
-Model checkpoints are intentionally **not committed**. During startup, the app downloads the MobileNetV2 and EfficientNet-B0 assets from their configured public Hugging Face repositories. TorchVision downloads Faster R-CNN COCO weights when its detection feature is first used. Downloads require outbound network access. The optional local `models/` folder is ignored by Git and is not required for deployment.
+> **Note on Model Weights:** Model checkpoints are intentionally **not committed** to Git. At startup, the app downloads MobileNetV2 and EfficientNet-B0 assets from their configured public Hugging Face repositories, and TorchVision downloads Faster R-CNN COCO weights on first use. Outbound network access is required.
 
-The former Flask application, its templates, and its Flask-specific static assets are not part of the supported Streamlit app. The ignored local `hf-space/` copy is not referenced or needed by the root application and is not included in the repository.
+---
 
-## Run locally
+## Run Locally
 
-Use Python 3.12 for consistency with Streamlit Community Cloud:
+Use **Python 3.12** for parity with Streamlit Community Cloud:
 
 ```powershell
+# 1. Create and activate a virtual environment
 python -m venv .venv
-.\.venv\Scripts\python.exe -m pip install --upgrade pip
-.\.venv\Scripts\python.exe -m pip install -r requirements.txt
-.\.venv\Scripts\python.exe -m streamlit run streamlit_app.py
+.\.venv\Scripts\Activate.ps1
+
+# 2. Install dependencies
+python -m pip install --upgrade pip
+pip install -r requirements.txt
+
+# 3. (Optional) Configure Gemini API key
+Copy-Item .env.example .env
+# Edit .env and set GEMINI_API_KEY
+
+# 4. Launch the app
+streamlit run streamlit_app.py
 ```
 
-The first launch downloads model weights and may take longer. If the sidebar reports **Visual diagnostic only**, expand **Model loading details** to see whether a checkpoint, dependency, or network download failed.
+The first launch downloads model weights and may take a moment. If the sidebar shows **Visual diagnostic only**, expand **Model loading details** to inspect any checkpoint, dependency, or network errors.
+
+---
 
 ## Deploy to Streamlit Community Cloud
 
-1. Push the reviewed source to a GitHub repository.
-2. In [Streamlit Community Cloud](https://share.streamlit.io/), create an app from that repository and branch.
-3. Set the entry point to `streamlit_app.py` and select **Python 3.12** in advanced settings.
-4. Deploy. The root `requirements.txt` installs the CPU PyTorch wheels and application dependencies; model files download at runtime.
-5. Gemini is optional. To enable it, add the following in the Streamlit app's **Secrets** settings:
-
+1. **Push** this repository to GitHub (ensure `.env`, `.streamlit/secrets.toml`, and `.pth` files are not committed).
+2. Go to [Streamlit Community Cloud](https://share.streamlit.io/) and sign in with GitHub.
+3. Click **New app** and select:
+   - **Repository:** `Chethan13032005/IntelliFresh_AI`
+   - **Branch:** `main`
+   - **Main file path:** `streamlit_app.py`
+4. Open **Advanced settings** and select **Python 3.12**.
+5. *(Optional)* To enable Google Gemini features, open **App settings → Secrets** and add:
    ```toml
-   GEMINI_API_KEY = "your-key"
+   GEMINI_API_KEY = "your-gemini-api-key"
    GEMINI_MODEL = "gemini-2.5-flash"
    ```
+   Without a Gemini key, the app continues to work using local fallback storage recommendations.
+6. Click **Deploy**. Streamlit Cloud will install `requirements.txt` and download the required model weights at runtime.
 
-Never commit a real API key, `.env`, or `.streamlit/secrets.toml`. Without a Gemini key, local fallback guidance remains available.
+---
 
-## Tests
+## Testing
 
-Run the test suite from the repository root:
+Run the full test suite from the repository root:
 
 ```powershell
 .\.venv\Scripts\python.exe -m unittest discover -s tests -p "test_*.py"
 ```
 
-Tests check application helpers, model/dataset behavior, missing or invalid inputs, and training utilities. Passing tests verifies software behavior; it does not establish model accuracy or real-world generalization.
+Tests verify application helpers, model/dataset behavior, invalid-input handling, and training utilities. Passing tests confirms software behavior, not real-world model accuracy.
 
-## Saved evaluation files
+---
 
-- `artifacts/freshness/baseline_validation.json` records accuracy **83.66%** and macro F1 **83.65%** over 4,087 examples. Its artifact does not identify the dataset split.
-- `artifacts/freshness/history.json` records epoch 9 validation accuracy **98.87%** and validation macro F1 **98.86%**. It does not identify its run, dataset, or split.
+## Saved Evaluation Artifacts
 
-These are separate artifacts without sufficient shared provenance to treat them as comparable results or combine them into one performance claim. The epoch history is not proof of performance on an independent real-world test set.
+- `artifacts/freshness/baseline_validation.json` records **83.66%** accuracy and **83.65%** macro F1 across 4,087 examples (dataset split not specified in the artifact).
+- `artifacts/freshness/history.json` records epoch 9 validation accuracy **98.87%** and macro F1 **98.86%** (run, dataset, and split not specified).
 
-## GitHub exclusions
+These artifacts do not share sufficient provenance to be compared directly or treated as independent real-world test-set performance.
 
-`.gitignore` keeps local secrets, datasets, generated files, model checkpoints, private reference materials, and Markdown files other than the root `README.md` out of new commits. Review `git status --short` and the staged diff before committing; ignore rules do not erase files from existing Git history.
+---
+
+## Repository Hygiene
+
+`.gitignore` excludes local secrets (`.env`, `.streamlit/secrets.toml`), datasets, generated artifacts, model checkpoints (`.pth`), and private notes. Always check `git status --short` before committing.
